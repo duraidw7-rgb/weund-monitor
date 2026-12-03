@@ -58,24 +58,26 @@ const dec=new TextDecoder();
 const CMD_ON=n=>'ON'+n, CMD_OFF=n=>'OFF'+n;
 function tog(n){send($('l'+n).classList.contains('on')?CMD_OFF(n):CMD_ON(n))}
 for(let i=1;i<=8;i++)$("leds").insertAdjacentHTML("beforeend",`<button class="led" id="l${i}" onclick="tog(${i})">L${i}</button>`);
-const CORDOVA=()=>!!window.bluetoothSerial;
+const BT=()=>window.bluetoothClassicSerial||window.bluetoothSerial;
+const CORDOVA=()=>!!BT();
 async function send(t){
  if(!t)return;
- if(CORDOVA()){if(!ch){alert('غير متصل');return}bluetoothSerial.write(t);return}
+ if(CORDOVA()){if(!ch){alert('غير متصل');return}BT().write(t);return}
  if(!ch){alert('غير متصل');return}
  await ch.writeValueWithoutResponse(new TextEncoder().encode(t))}
 function onData(x){buf+=x;let i;while((i=buf.indexOf('\n'))>=0){parse(buf.slice(0,i).trim());buf=buf.slice(i+1)}}
 function connCordova(){
- bluetoothSerial.list(list=>{
+ BT().list(list=>{
   if(!list.length){alert('اقرن الجهاز أولًا من إعدادات بلوتوث الهاتف');return}
   let d=list.find(x=>/HC-0[56]/i.test(x.name||''));
   if(!d){const n=prompt('اختر رقم الجهاز:\n'+list.map((x,i)=>(i+1)+') '+x.name).join('\n'));d=list[(+n||0)-1];if(!d)return}
-  bluetoothSerial.connect(d.address,()=>{ch=true;$('st').className='on';
-   bluetoothSerial.subscribe('\n',x=>onData(x+'\n'),e=>{})},
+  BT().connect(d.address,()=>{ch=true;$('st').className='on';
+   BT().subscribe('\n',x=>onData(x+'\n'),e=>{})},
    ()=>{ch=null;$('st').className='';alert('انقطع الاتصال أو فشل')})
  },()=>alert('تعذر قراءة الأجهزة. فعّل البلوتوث والأذونات'))}
 async function conn(){
- if(CORDOVA()){bluetoothSerial.isEnabled(connCordova,()=>bluetoothSerial.enable(connCordova,()=>alert('فعّل البلوتوث')));return}
+ if(window.cordova&&!BT()){alert('إضافة البلوتوث غير موجودة داخل التطبيق');return}
+ if(CORDOVA()){BT().isEnabled(connCordova,()=>BT().enable(connCordova,()=>alert('فعّل البلوتوث')));return}
  if(!navigator.bluetooth){alert('هذه الصفحة تعمل داخل التطبيق مع HC-06، أو في Chrome مع وحدة BLE');return}
  try{
   const d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[0xFFE0]});
