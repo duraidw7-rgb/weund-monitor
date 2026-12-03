@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<widget id="com.maria.woundmonitor" version="1.0.0" xmlns="http://www.w3.org/ns/widgets" xmlns:cdv="http://cordova.apache.org/ns/1.0">
+    <name>مراقب الجروح</name>
+    <description>مراقب حرارة ورطوبة الجروح لمرضى السكري - مشروع تخرج</description>
+    <author email="student@example.com">ماريا حامد محمود</author>
+    <content src="index.html" />
+    <access origin="*" />
+    <allow-intent href="http://*/*" />
+    <preference name="Orientation" value="portrait" />
+    <preference name="android-minSdkVersion" value="24" />
+    <platform name="android">
+        <allow-intent href="market:*" />
+    </platform>
+</widget>
