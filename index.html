@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مراقب الجروح - ماريا حامد محمود</title>
+<style>
+*{box-sizing:border-box;margin:0;font-family:system-ui,Tahoma,sans-serif}
+body{background:#e6f7f4;min-height:100vh;padding-bottom:20px}
+header{background:#20a396;color:#fff;padding:14px;display:flex;align-items:center;gap:10px}
+header h1{font-size:18px;flex:1}
+header button{background:#fff3;border:0;color:#fff;border-radius:8px;padding:8px 12px;font-size:14px}
+#st{width:10px;height:10px;border-radius:50%;background:#e53935}#st.on{background:#7CFC00}
+#alarm{display:none;background:#d32f2f;color:#fff;padding:12px;text-align:center;font-weight:bold}
+main{padding:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.box{background:#fff;border-radius:16px;padding:16px 6px;text-align:center;box-shadow:0 1px 4px #0002}
+.box small{display:block;color:#555;margin-bottom:4px}
+.box b{font-size:44px}.box span{font-size:18px}
+.ok b{color:#2e7d32}.warn b{color:#d32f2f}
+.box p{font-size:14px;margin-top:4px;min-height:20px}
+canvas{width:100%;height:170px;background:#fff;border-radius:12px;margin-bottom:10px}
+.set{background:#fff;border-radius:12px;padding:12px;margin-bottom:10px}
+.set h3{font-size:15px;margin-bottom:8px}
+.set label{display:flex;justify-content:space-between;align-items:center;margin:6px 0}
+.set input{width:80px;padding:6px;text-align:center;border:1px solid #ccc;border-radius:8px}
+.btns{display:flex;gap:8px}
+.btns button{flex:1;background:#20a396;color:#fff;border:0;border-radius:10px;padding:12px;font-size:15px}
+.led{border:0;border-radius:10px;padding:12px 0;font-size:14px;background:#cfd8d8;color:#333}.led.on{background:#ffb300;color:#000;font-weight:bold}
+.credit{background:#fff;color:#14675f;text-align:center;padding:8px;font-size:15px;border-bottom:1px solid #cde}.credit b{font-size:17px}.credit.foot{margin:14px 0 6px;border:0;border-radius:12px;padding:14px;line-height:1.9;font-size:16px}
+.note{font-size:12px;color:#555;text-align:center;margin-top:10px}
+</style></head><body>
+<header><h1>🩹 مراقب حرارة ورطوبة الجرح</h1><span id="st"></span><button onclick="conn()">اتصال</button></header>
+<div class="credit">إعداد الطالبة: <b>ماريا حامد محمود</b> — مشروع تخرج</div>
+<div id="alarm"></div>
+<main>
+<div class="two">
+ <div class="box ok" id="bt"><small>🌡️ الحرارة</small><b id="tv">--</b><span> °C</span><p id="tm"></p></div>
+ <div class="box ok" id="bh"><small>💧 الرطوبة</small><b id="hv">--</b><span> %</span><p id="hm"></p></div>
+</div>
+<canvas id="cv" width="640" height="340"></canvas>
+<div class="set"><h3>💡 الليدات (اضغط للتحكم)</h3><div id="leds" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px"></div>
+<div style="display:flex;gap:8px;margin-top:10px"><input id="cmd" placeholder="أمر يدوي (حرف)" style="flex:1;padding:8px;border:1px solid #ccc;border-radius:8px;direction:ltr"><button onclick="send($('cmd').value)" style="background:#20a396;color:#fff;border:0;border-radius:8px;padding:0 16px">إرسال</button></div>
+<p class="note" id="lastrx"></p></div>
+<div class="set"><h3>حدود التنبيه (يحددها الطبيب)</h3>
+<label>أعلى حرارة °C <input id="tmax" type="number" step="0.1" value="37.5"></label>
+<label>أقل رطوبة % <input id="hmin" type="number" value="40"></label>
+<label>أعلى رطوبة % <input id="hmax" type="number" value="70"></label></div>
+<div class="btns"><button onclick="csv()">⬇️ تصدير القراءات</button><button onclick="clr()">🗑️ مسح السجل</button></div>
+<p class="note" id="cnt">القراءات المحفوظة: 0</p>
+<div class="credit foot">تصميم وإعداد الطالبة<br><b>ماريا حامد محمود</b><br>مشروع تخرج: مراقب حرارة ورطوبة الجروح لمرضى السكري</div>
+<p class="note">الجهاز أداة إنذار مبكر وليس تشخيصًا. راجع الطبيب عند ظهور تنبيه.</p>
+</main>
+<script src="cordova.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let ch=null,buf='',rows=[],last=0;
+const dec=new TextDecoder();
+// أوامر الليدات: عدّلها حسب كود الأردوينو الفعلي (الافتراضي: إرسال رقم الليد)
+const CMD_ON=n=>'ON'+n, CMD_OFF=n=>'OFF'+n;
+function tog(n){send($('l'+n).classList.contains('on')?CMD_OFF(n):CMD_ON(n))}
+for(let i=1;i<=8;i++)$("leds").insertAdjacentHTML("beforeend",`<button class="led" id="l${i}" onclick="tog(${i})">L${i}</button>`);
+const CORDOVA=()=>!!window.bluetoothSerial;
+async function send(t){
+ if(!t)return;
+ if(CORDOVA()){if(!ch){alert('غير متصل');return}bluetoothSerial.write(t);return}
+ if(!ch){alert('غير متصل');return}
+ await ch.writeValueWithoutResponse(new TextEncoder().encode(t))}
+function onData(x){buf+=x;let i;while((i=buf.indexOf('\n'))>=0){parse(buf.slice(0,i).trim());buf=buf.slice(i+1)}}
+function connCordova(){
+ bluetoothSerial.list(list=>{
+  if(!list.length){alert('اقرن الجهاز أولًا من إعدادات بلوتوث الهاتف');return}
+  let d=list.find(x=>/HC-0[56]/i.test(x.name||''));
+  if(!d){const n=prompt('اختر رقم الجهاز:\n'+list.map((x,i)=>(i+1)+') '+x.name).join('\n'));d=list[(+n||0)-1];if(!d)return}
+  bluetoothSerial.connect(d.address,()=>{ch=true;$('st').className='on';
+   bluetoothSerial.subscribe('\n',x=>onData(x+'\n'),e=>{})},
+   ()=>{ch=null;$('st').className='';alert('انقطع الاتصال أو فشل')})
+ },()=>alert('تعذر قراءة الأجهزة. فعّل البلوتوث والأذونات'))}
+async function conn(){
+ if(CORDOVA()){bluetoothSerial.isEnabled(connCordova,()=>bluetoothSerial.enable(connCordova,()=>alert('فعّل البلوتوث')));return}
+ if(!navigator.bluetooth){alert('هذه الصفحة تعمل داخل التطبيق مع HC-06، أو في Chrome مع وحدة BLE');return}
+ try{
+  const d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[0xFFE0]});
+  d.addEventListener('gattserverdisconnected',()=>{$('st').className='';ch=null});
+  const sv=await(await d.gatt.connect()).getPrimaryService(0xFFE0);
+  ch=await sv.getCharacteristic(0xFFE1);await ch.startNotifications();
+  ch.addEventListener('characteristicvaluechanged',e=>onData(dec.decode(e.target.value,{stream:true})));
+  $('st').className='on';
+ }catch(e){alert('فشل الاتصال: '+e.message)}
+}
+function parse(l){
+ let t=l.match(/(?:الحرارة|T)\s*[:=]\s*(-?[\d.]+)/)||l.match(/(-?\d+(?:\.\d+)?)\s*C/),h=l.match(/(?:الرطوبة|H)\s*[:=]\s*%?\s*([\d.]+)/)||l.match(/%\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*%/);if(h&&!h[1])h=[0,h[2]];
+ for(const m of l.matchAll(/L(\d)=(ON|OFF)/g)){const b=$('l'+m[1]);if(b)b.classList.toggle('on',m[2]=='ON')}
+ if(t&&h)update(+t[1],+h[1]);else if(l)$('lastrx').textContent='الجهاز: '+l}
+function update(t,h){
+ const tmax=+$('tmax').value,hmin=+$('hmin').value,hmax=+$('hmax').value,al=[];
+ const tb=t>tmax,hb=h<hmin||h>hmax;
+ $('tv').textContent=t.toFixed(1);$('hv').textContent=h.toFixed(0);
+ $('bt').className='box '+(tb?'warn':'ok');$('bh').className='box '+(hb?'warn':'ok');
+ $('tm').textContent=tb?'مرتفعة':'ضمن الحد';
+ $('hm').textContent=h<hmin?'جافة':h>hmax?'رطوبة زائدة':'ضمن الحد';
+ if(tb)al.push('حرارة الجرح مرتفعة');if(hb)al.push(h<hmin?'الجرح جاف':'رطوبة الجرح زائدة');
+ const a=$('alarm');a.style.display=al.length?'block':'none';a.textContent='⚠️ '+al.join(' • ');
+ if(al.length&&Date.now()-last>10000){last=Date.now();if(navigator.vibrate)navigator.vibrate([300,100,300])}
+ rows.push({time:new Date().toLocaleString('en-GB'),t,h});if(rows.length>2000)rows.shift();
+ $('cnt').textContent='القراءات المحفوظة: '+rows.length;draw()}
+function draw(){const c=$('cv'),x=c.getContext('2d'),W=c.width,H=c.height,d=rows.slice(-60);x.clearRect(0,0,W,H);
+ if(d.length<2)return;
+ const line=(k,lo,hi,col)=>{x.strokeStyle=col;x.lineWidth=3;x.beginPath();
+  d.forEach((r,i)=>{const px=10+i/(d.length-1)*(W-20),py=H-10-(Math.min(hi,Math.max(lo,r[k]))-lo)/(hi-lo)*(H-20);i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()};
+ line('t',30,42,'#e53935');line('h',0,100,'#1e88e5');
+ x.font='20px sans-serif';x.fillStyle='#e53935';x.fillText('حرارة',W-80,24);x.fillStyle='#1e88e5';x.fillText('رطوبة',W-160,24)}
+function csv(){if(!rows.length){alert('لا توجد قراءات');return}
+ const t='\ufefftime,temp_C,humidity_%\n'+rows.map(r=>`${r.time},${r.t},${r.h}`).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='wound_readings.csv';a.click()}
+function clr(){if(confirm('مسح كل القراءات؟')){rows=[];$('cnt').textContent='القراءات المحفوظة: 0';draw()}}
+</script></body></html>
